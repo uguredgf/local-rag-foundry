@@ -4,8 +4,11 @@ __pycache__/
 .env
 *.log
 .streamlit/
+.pytest_cache/
 chroma_db/
 *.db
 *.sqlite
 Thumbs.db
 .DS_Store
+data/foundry_runtime/
+.tmp_*/

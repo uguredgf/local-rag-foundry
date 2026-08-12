@@ -1,0 +1,43 @@
+{
+  "model_id": "Phi-4-mini-instruct-generic-cpu:5",
+  "model_warmup_seconds": 5.06,
+  "all_passed": true,
+  "results": [
+    {
+      "question": "P1 seviyesindeki destek talebinin ilk yanıt hedefi nedir?",
+      "answer": "Ilk yanit hedefi 1 saat. [1]",
+      "sources": [
+        "03_Urun_Destek_SSS.pdf p.1",
+        "03_Urun_Destek_SSS.pdf p.1",
+        "03_Urun_Destek_SSS.pdf p.1"
+      ],
+      "elapsed_seconds": 0.55,
+      "passed": true
+    },
+    {
+      "question": "Planlı izin talebi ne zaman girilmelidir?",
+      "answer": "Planli izinler mumkun oldugunca en az bes is gunu once izin sistemi uzerinden girilir. [1]",
+      "sources": [
+        "04_Uzaktan_Calisma_ve_Izin.pdf p.1",
+        "02_Bilgi_Guvenligi_Politikasi.pdf p.1",
+        "03_Urun_Destek_SSS.pdf p.1"
+      ],
+      "elapsed_seconds": 0.51,
+      "passed": true
+    },
+    {
+      "question": "İzmir bugün kaç derece?",
+      "answer": "Bu bilgi dokümanlarda bulunamadı.",
+      "sources": [],
+      "elapsed_seconds": 0.53,
+      "passed": true
+    },
+    {
+      "question": "Bu koleksiyonu özetle.",
+      "answer": "- Takim liderinle ilk hafta hedeflerini ve kullanacagin dokumanlari gozden gecir. [1]\n- Bu dosya gercek bir sirket politikasi degildir; yalnizca teknik demo icin uretilmistir. [2]\n- Kayip cihaz, yanlis kisiyle veri paylasimi veya supheli erisim fark edildiginde olay geciktirilmeden guvenlik sorumlusuna bildirilir. [3]\n- Acil durumlarda once takim liderine haber verilir, ardindan uygun oldugunda sistem kaydi tamamlanir. [4]\n- Dokuman tabanli asistanlar yalnizca kendilerine verilen kaynaklardan yanit vermek uzere sinirlandirilir; kaynak yoksa bilmiyorum demelidir. [5]",
+      "source_count": 5,
+      "elapsed_seconds": 0.0,
+      "passed": true
+    }
+  ]
+}

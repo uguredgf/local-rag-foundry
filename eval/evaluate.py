@@ -1,145 +1,95 @@
-import sys
-import subprocess
-import re
-import chromadb
+"""SQLite + Foundry embedding retrieval değerlendirmesi.
+
+Kullanım: python eval/evaluate.py data/demo_docs
+"""
+
 import json
+import sys
+import time
+from pathlib import Path
+
 from pypdf import PdfReader
-from openai import OpenAI
 
-sys.path.append("src")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
 from chunker import sentence_chunker
+from foundry_runtime import FoundryRuntime
+from sqlite_store import SQLiteStore
 
-def get_foundry_port():
-    try:
-        result = subprocess.run(["foundry", "service", "status"], capture_output=True, text=True)
-        match = re.search(r'http://127\.0\.0\.1:(\d+)', result.stdout)
-        if match:
-            return match.group(1)
-    except:
-        pass
-    return "51250"
 
-port = get_foundry_port()
-print(f"Foundry port: {port}")
-client = OpenAI(base_url=f"http://127.0.0.1:{port}/v1", api_key="foundry")
+def load_cases():
+    return json.loads((Path(__file__).with_name("test_cases.json")).read_text(encoding="utf-8"))
 
-# PDF yükle
-reader = PdfReader("data/makale.pdf")
-full_text = ""
-for page in reader.pages:
-    full_text += page.extract_text() or ""
 
-chunks = sentence_chunker(full_text)
-chroma = chromadb.Client()
-try:
-    chroma.delete_collection("eval_collection")
-except:
-    pass
-collection = chroma.create_collection("eval_collection")
-collection.add(
-    documents=chunks,
-    ids=[f"chunk_{i}" for i in range(len(chunks))]
-)
-print(f"{len(chunks)} parça yüklendi.\n")
+def pdf_paths(input_path):
+    path = Path(input_path)
+    if path.is_file() and path.suffix.lower() == ".pdf":
+        return [path]
+    if path.is_dir():
+        paths = sorted(path.glob("*.pdf"))
+        if paths:
+            return paths
+    raise ValueError("PDF dosyası veya en az bir PDF içeren klasör belirtin.")
 
-# --- Metrikler ---
 
-def faithfulness_score(answer, contexts):
-    """Cevaptaki kelimelerin kaçı context'ten geliyor?"""
-    answer_words = set(answer.lower().split())
-    context_words = set(" ".join(contexts).lower().split())
-    if not answer_words:
-        return 0.0
-    overlap = answer_words & context_words
-    return round(len(overlap) / len(answer_words), 3)
+def evaluate(input_path):
+    records = []
+    for pdf_path in pdf_paths(input_path):
+        reader = PdfReader(pdf_path)
+        for page_number, page in enumerate(reader.pages, start=1):
+            records.extend(
+                {
+                    "content": chunk,
+                    "page_number": page_number,
+                    "source": pdf_path.name,
+                }
+                for chunk in sentence_chunker(page.extract_text() or "")
+            )
+    if not records:
+        raise ValueError("PDF'lerde okunabilir metin bulunamadı.")
 
-def relevancy_score(question, answer):
-    """Soru kelimeleri cevap içinde var mı?"""
-    q_words = set(question.lower().split()) - {"what","is","are","the","how","does","a","an","of"}
-    a_words = set(answer.lower().split())
-    if not q_words:
-        return 0.0
-    overlap = q_words & a_words
-    return round(len(overlap) / len(q_words), 3)
-
-def context_precision_score(question, contexts):
-    """Context parçaları soruyla ne kadar alakalı?"""
-    q_words = set(question.lower().split())
-    scores = []
-    for ctx in contexts:
-        ctx_words = set(ctx.lower().split())
-        if not ctx_words:
-            continue
-        overlap = q_words & ctx_words
-        scores.append(len(overlap) / len(q_words))
-    return round(sum(scores) / len(scores), 3) if scores else 0.0
-
-# --- Test soruları ---
-test_questions = [
-    "What is artificial intelligence?",
-    "What are the main applications of AI?",
-    "What is machine learning?",
-    "How does deep learning work?",
-    "What are the challenges of AI?",
-]
-
-results = []
-print("Sorular işleniyor...\n")
-
-for q in test_questions:
-    retrieved = collection.query(query_texts=[q], n_results=3)
-    context_list = retrieved['documents'][0]
-    context = "\n".join(context_list)
-
-    response = client.chat.completions.create(
-        model="Phi-4-mini-instruct-cuda-gpu:5",
-        messages=[
-            {"role": "system", "content": "Answer based only on the given context. Be concise."},
-            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {q}"}
-        ],
-        frequency_penalty=1.5,
-        presence_penalty=1.0,
-        max_tokens=300
+    runtime = FoundryRuntime()
+    store = SQLiteStore(str(PROJECT_ROOT / "data" / "eval_database.db"))
+    store.clear()
+    started_at = time.perf_counter()
+    store.add_chunks(
+        [record["content"] for record in records],
+        runtime.embed([record["content"] for record in records]),
+        [record["source"] for record in records],
+        [record["page_number"] for record in records],
     )
-    answer = response.choices[0].message.content
 
-    faith = faithfulness_score(answer, context_list)
-    relev = relevancy_score(q, answer)
-    prec  = context_precision_score(q, context_list)
+    results = []
+    for case in load_cases():
+        retrieved = store.search_with_metadata(runtime.embed_single(case["question"]), top_k=3)
+        found = " ".join(item["content"].lower() for item in retrieved)
+        expected = [term.lower() for term in case["expected_terms"]]
+        matched = [term for term in expected if term in found]
+        results.append(
+            {
+                "question": case["question"],
+                "top_3_term_coverage": round(len(matched) / len(expected), 2),
+                "matched_terms": matched,
+                "sources": [f"{item['source']} p.{item['page_number']}" for item in retrieved],
+            }
+        )
 
-    results.append({
-        "question": q,
-        "answer": answer[:200],
-        "faithfulness": faith,
-        "answer_relevancy": relev,
-        "context_precision": prec,
-    })
-
-    print(f"Soru: {q}")
-    print(f"  Faithfulness:      {faith}")
-    print(f"  Answer Relevancy:  {relev}")
-    print(f"  Context Precision: {prec}\n")
-
-# Ortalama
-avg_faith = round(sum(r["faithfulness"] for r in results) / len(results), 3)
-avg_relev = round(sum(r["answer_relevancy"] for r in results) / len(results), 3)
-avg_prec  = round(sum(r["context_precision"] for r in results) / len(results), 3)
-
-print("=== ORTALAMA SONUÇLAR ===")
-print(f"Faithfulness:      {avg_faith}")
-print(f"Answer Relevancy:  {avg_relev}")
-print(f"Context Precision: {avg_prec}")
-
-output = {
-    "results": results,
-    "averages": {
-        "faithfulness": avg_faith,
-        "answer_relevancy": avg_relev,
-        "context_precision": avg_prec,
+    report = {
+        "document_count": len({record["source"] for record in records}),
+        "chunk_count": len(records),
+        "retrieval_duration_seconds": round(time.perf_counter() - started_at, 2),
+        "average_top_3_term_coverage": round(
+            sum(item["top_3_term_coverage"] for item in results) / len(results), 2
+        ),
+        "results": results,
     }
-}
+    output = Path(__file__).with_name("retrieval_results.json")
+    output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
-with open("eval/ragas_results.json", "w", encoding="utf-8") as f:
-    json.dump(output, f, indent=2, ensure_ascii=False)
 
-print("\nSonuçlar eval/ragas_results.json dosyasına kaydedildi.")
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Kullanım: python eval/evaluate.py data/demo_docs")
+    evaluate(sys.argv[1])

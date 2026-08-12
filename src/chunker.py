@@ -1,44 +1,55 @@
 import re
 
-def fixed_chunker(text, chunk_size=500, overlap=50):
-    """Basit karakter bazlı bölme"""
+
+def fixed_chunker(text, chunk_size=700, overlap=100):
+    """Metni sabit karakter aralıklarıyla, güvenli örtüşme kullanarak böler."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size pozitif olmalı")
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("overlap, 0 ile chunk_size arasında olmalı")
+    normalized = " ".join((text or "").split())
+    if not normalized:
+        return []
     chunks = []
-    start = 0
-    while start < len(text):
-        end = start + chunk_size
-        chunks.append(text[start:end])
-        start = end - overlap
+    step = chunk_size - overlap
+    for start in range(0, len(normalized), step):
+        chunk = normalized[start : start + chunk_size].strip()
+        if chunk:
+            chunks.append(chunk)
+        if start + chunk_size >= len(normalized):
+            break
     return chunks
+
 
 def sentence_chunker(text, sentences_per_chunk=5, overlap=1):
-    """Cümle bazlı bölme — cümle ortasında kesmez"""
-    sentences = re.split(r'(?<=[.!?])\s+', text.strip())
-    sentences = [s.strip() for s in sentences if s.strip()]
-    
+    """Cümle ortasında kesmeden metni parçalara ayırır."""
+    if sentences_per_chunk <= 0:
+        raise ValueError("sentences_per_chunk pozitif olmalı")
+    if overlap < 0 or overlap >= sentences_per_chunk:
+        raise ValueError("overlap, sentences_per_chunk değerinden küçük olmalı")
+    sentences = re.split(r"(?<=[.!?])\s+", (text or "").strip())
+    sentences = [" ".join(sentence.split()) for sentence in sentences if sentence.strip()]
+    if not sentences:
+        return []
+
     chunks = []
-    start = 0
-    while start < len(sentences):
-        end = start + sentences_per_chunk
-        chunk = " ".join(sentences[start:end])
-        chunks.append(chunk)
-        start = end - overlap
+    step = sentences_per_chunk - overlap
+    for start in range(0, len(sentences), step):
+        chunk = " ".join(sentences[start : start + sentences_per_chunk]).strip()
+        if chunk:
+            chunks.append(chunk)
+        if start + sentences_per_chunk >= len(sentences):
+            break
     return chunks
 
-def deduplicate_chunks(chunks, threshold=0.9):
-    """Çok benzer parçaları filtrele"""
+
+def deduplicate_chunks(chunks):
+    """Aynı metni tekrar indekslemeyi engeller; ilk kaydı korur."""
     unique = []
+    seen = set()
     for chunk in chunks:
-        is_duplicate = False
-        for u in unique:
-            # Basit benzerlik kontrolü
-            words_chunk = set(chunk.lower().split())
-            words_u = set(u.lower().split())
-            if len(words_chunk) == 0:
-                continue
-            similarity = len(words_chunk & words_u) / len(words_chunk | words_u)
-            if similarity > threshold:
-                is_duplicate = True
-                break
-        if not is_duplicate:
-            unique.append(chunk)
+        normalized = " ".join((chunk or "").lower().split())
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            unique.append(chunk.strip())
     return unique

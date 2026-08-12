@@ -1,103 +1,175 @@
-# 🤖 Local RAG with Foundry Local
+# Yerel Bilgi Çalışma Alanı
 
-Tamamen lokalde çalışan gelişmiş RAG (Retrieval-Augmented Generation) uygulaması.
-İnternet bağlantısı gerekmez, API ücreti yoktur, verileriniz cihazınızdan çıkmaz.
+Microsoft Foundry Local ve RAG (Retrieval-Augmented Generation) kullanan, belge verisini cihazdan çıkarmadan çalışan bir bilgi asistanıdır. Ürün yalnızca sohbet sunmaz: aynı koleksiyonda kaynaklı soru-cevap, doğrudan kanıt arama, koleksiyon özeti, model sağlık durumu ve ölçülebilir retrieval değerlendirmesi sağlar.
 
-## 🎯 Proje Hakkında
+## Öne çıkan özellikler
 
-Bu proje, Microsoft Foundry Local kullanarak PDF dokümanlarını sorgulayan
-bir yapay zeka uygulaması geliştirmeyi amaçlamaktadır. Kullanıcılar PDF
-yükleyip belgeden kaynaklanan sorular sorabilir. Sistem tamamen lokalde
-çalıştığından kurumsal ve akademik kullanım için idealdir.
+- PDF, TXT ve Markdown belgelerini cümle tabanlı veya sabit boyutlu parçalara ayırır.
+- `qwen3-embedding-0.6b` embedding modelini Microsoft Foundry Local SDK ile cihazda çalıştırır.
+- Metin, embedding, kaynak adı ve PDF sayfasını tek bir SQLite dosyasında kalıcı saklar.
+- Cosine similarity, BM25 ve deterministik yeniden sıralamayı birleştirir.
+- Doğrudan olgu sorularında güçlü kaynak cümlesini modelden önce döndürerek yanlış üretimi ve bekleme süresini azaltır.
+- Çalışma planındaki temel kavramlar için cihaz içi mini sözlük sunar; genel yanıtlar belge yanıtlarından açıkça ayrılır.
+- `phi-4-mini` ile yalnızca getirilen kanıtlara dayalı Türkçe yanıt üretir.
+- Yanıtlarda `[1]`, `[2]` biçiminde kaynak numarası; arayüzde dosya adı ve sayfa gösterir.
+- Yeterli kanıt yoksa modeli çağırmadan `Bu bilgi dokümanlarda bulunamadı.` sonucunu döndürür.
+- Bilgi tabanı uygulama yeniden açıldığında korunur ve otomatik yüklenir.
+- Hazır beş belgeli Türkçe demo koleksiyonu tek düğmeyle çalıştırılabilir.
 
-## 🏗️ Mimari
-PDF → Chunking → ChromaDB → Query Expansion → Hybrid Search → Re-ranker → Phi-4-mini → Cevap
+## Mimari
 
-## 🔄 Pipeline Detayı
-
-1. **Chunking** — PDF sentence-based veya fixed-size parçalara bölünür
-2. **Embedding** — ChromaDB all-MiniLM-L6-v2 ile vektöre çevrilir
-3. **Query Expansion** — Soru LLM tarafından 3 farklı şekilde genişletilir
-4. **Hybrid Search** — Vektör araması + BM25 keyword araması birleştirilir
-5. **Re-ranking** — CrossEncoder ile parçalar yeniden sıralanır
-6. **Generation** — Phi-4-mini bağlam kullanarak Türkçe cevap üretir
-
-## 🛠️ Teknolojiler
-
-| Bileşen | Teknoloji |
-|---|---|
-| LLM | Microsoft Phi-4-mini (Foundry Local) |
-| Vektör Veritabanı | ChromaDB |
-| Embedding | all-MiniLM-L6-v2 |
-| Keyword Arama | BM25 (rank-bm25) |
-| Re-ranking | CrossEncoder (ms-marco-MiniLM-L-6-v2) |
-| Arayüz | Streamlit |
-| SDK | Foundry Local SDK |
-
-## 🚀 Kurulum
-
-### 1. Foundry Local Kur
-```powershell
-winget install Microsoft.FoundryLocal
-foundry model load Phi-4-mini-instruct-cuda-gpu:5
+```text
+PDF / TXT / MD
+      ↓
+Cümle tabanlı chunking
+      ↓
+Foundry Local / qwen3-embedding-0.6b
+      ↓
+SQLite (metin + embedding + kaynak + sayfa)
+      ↓
+Cosine similarity + BM25 + yerel yeniden sıralama
+      ↓
+Kanıt arama ───────────────→ kullanıcı
+      ↓
+Foundry Local / phi-4-mini
+      ↓
+Kaynak numaralı yanıt
 ```
 
-### 2. Repoyu Klonla
+Her bileşen aynı bilgisayarda çalışır. İlk model indirmesi tamamlandıktan sonra soru, belge metni, embedding ve yanıt üretimi için ağ bağlantısı gerekmez.
+
+## Gereksinimler
+
+- Python 3.11 veya üzeri
+- Windows x64/ARM64, macOS Apple Silicon veya Linux x64
+- Phi-4 Mini için yeterli boş disk alanı ve tercihen 16 GB RAM
+
+Windows'ta donanım hızlandırması için `foundry-local-sdk-winml`, macOS/Linux'ta çapraz platform `foundry-local-sdk` bağımlılığı otomatik seçilir.
+
+## Kurulum
+
+### Windows PowerShell
+
 ```powershell
-git clone https://github.com/uguredgf/local-rag-foundry.git
-cd local-rag-foundry
+cd C:\RAG-Project
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python scripts\download_foundry_models.py
+streamlit run src\app.py
 ```
 
-### 3. Bağımlılıkları Kur
-```powershell
-pip install -r requirements.txt
-```
+### macOS / Linux
 
-### 4. Uygulamayı Başlat
-```powershell
-foundry service start
+```bash
+cd /proje/yolu/RAG-Project
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/download_foundry_models.py
 streamlit run src/app.py
 ```
 
-## 📁 Proje Yapısı
-/
-├── src/
-│ ├── app.py # Streamlit arayüzü
-│ ├── chunker.py # Chunking stratejileri
-│ ├── hybrid_search.py # Hybrid Search (vektör + BM25)
-│ ├── reranker.py # CrossEncoder re-ranking
-│ ├── query_expander.py # Query expansion
-│ ├── rag.py # Terminal tabanlı RAG
-│ └── ingest.py # PDF işleme
-├── eval/
-│ ├── evaluate.py # Değerlendirme scripti
-│ └── ragas_results.json # Sonuçlar
-├── data/
-│ └── sample_docs/ # Örnek dokümanlar
-├── requirements.txt
-└── README.md
+`download_foundry_models.py` yalnızca ilk hazırlıkta internet kullanır ve iki modeli proje içindeki `data/foundry_runtime` önbelleğine indirir. Sonraki kullanımlar çevrimdışıdır.
 
-## 📊 Değerlendirme Sonuçları
+## Foundry Local sorun giderme
 
-| Metrik | Sonuç |
+- Güncel CLI komutu `foundry server` biçimindedir; eski `foundry service` komutu bu sürümde yoktur. Uygulama doğrudan Python SDK kullandığı için normal kullanımda iki komuta da ihtiyaç duymaz.
+- `Phi-4-mini-instruct-cuda-gpu:5` yalnızca CUDA execution provider bulunan cihazlarda yüklenebilir. Proje indirme ve çalışma sırasında `generic-cpu` varyantını açıkça seçer.
+- İlk kurulumda `python scripts\download_foundry_models.py` komutunun iki model için de “hazır” sonucuyla bitmesini bekleyin. Yarım kalan indirme aynı komutla sürdürülür.
+- Model tamamen indirilmiş fakat bellekte değilse ilk yükleme CPU ve disk hızına göre yaklaşık 30–60 saniye sürebilir. Sol paneldeki **Sohbet modelini şimdi hazırla** düğmesi bu beklemeyi ilk sorudan önce yapar.
+- **Güvenli mod** yalnızca belgelerdeki bilgiyi cevaplar. “Denklem nedir?” gibi belgede tanımı bulunmayan genel sorular için **Belgede yoksa genel bilgi kullan** seçeneğini açın.
+- “Belgeyi özetle” isteği hızlı ve kaynaklı bir çıkarımsal özet üretir; sohbet modelinin yüklenmesini beklemez.
+## Hızlı demo
+
+1. Uygulamayı açın.
+2. Sol panelde **Hazır demo koleksiyonunu aç** düğmesine basın.
+3. Şu soruları deneyin:
+
+- `P1 seviyesindeki destek talebinin ilk yanıt hedefi nedir?`
+- `Planlı izin talebi ne zaman girilmelidir?`
+- `Müşteri verisini harici yapay zeka aracına yükleyebilir miyim?`
+- `İzmir bugün kaç derece?` — güvenli fallback beklenir.
+
+**Kanıt arama** sekmesi, LLM yanıtı üretmeden eşleşen belge parçalarını ve benzerlik puanlarını gösterir. Bu görünüm retrieval hatalarını ayıklamak ve sunum sırasında RAG akışını açıklamak için kullanılabilir.
+
+## Komut satırı kullanımı
+
+Tek komutla demo belgelerini indeksleyip soru sorun:
+
+```powershell
+python src\rag.py --documents data\demo_docs --question "P1 yanıt hedefi nedir?"
+```
+
+Yalnızca indeks oluşturun:
+
+```powershell
+python src\ingest.py data\demo_docs
+```
+
+Daha sonra etkileşimli terminal sohbetini açın:
+
+```powershell
+python src\rag.py
+```
+
+## Test ve değerlendirme
+
+```powershell
+python -m pytest -q
+python eval\evaluate.py data\demo_docs
+python eval\evaluate_answers.py
+```
+
+Birim testleri şunları doğrular:
+
+- chunk örtüşmesinin ilerlemeyi durdurmaması,
+- TXT/Markdown yükleme ve kaynak metadatası,
+- SQLite kalıcılığı ve atomik koleksiyon yenileme,
+- doğru kaynağın retrieval sonucunda öne çıkması,
+- kaynak numarasının modele verilen bağlama eklenmesi,
+- ilgisiz soruda LLM çağrısının atlanması.
+
+Retrieval değerlendirmesi beş cevaplanabilir Türkçe soru için Top-3 terim kapsamını, kaynakları ve süreyi `eval/retrieval_results.json` dosyasına yazar. Uçtan uca kabul değerlendirmesi gerçek Phi-4 CPU modeliyle kaynaklı yanıt, güvenli fallback, özet ve ısınma sürelerini `eval/answer_results.json` dosyasına kaydeder.
+
+## Summer School Foundry planı kapsamı
+
+| Plan gereksinimi | Üründeki karşılığı |
 |---|---|
-| Faithfulness | 0.044 |
-| Answer Relevancy | 0.467 |
-| Context Precision | 0.277 |
+| Foundry Local ile cihazda inference | Doğrudan Python SDK; eski `foundry service` komutuna bağımlılık yok |
+| Embedding ve semantic search | `qwen3-embedding-0.6b` + cosine similarity |
+| SQLite yerel veri katmanı | Kalıcı metin, vektör, kaynak ve sayfa şeması |
+| Belge ingestion ve chunking | PDF/TXT/MD, iki chunking stratejisi, tekrar temizleme |
+| Top-K retrieval | Vector + BM25 + yeniden sıralama |
+| Prompt engineering ve güvenli yanıt | Yalnızca bağlama dayanma, kaynak numarası, bilinmiyor fallback'i |
+| Basit kullanıcı arayüzü | Streamlit soru-cevap, kanıt arama ve koleksiyon ekranları |
+| Test ve değerlendirme | Pytest paketi ve tekrarlanabilir retrieval raporu |
+| Dokümantasyon ve demo | Bu README, tek tık demo koleksiyonu ve CLI |
 
-> **Not:** Faithfulness değeri düşük görünmektedir çünkü context İngilizce,
-> cevaplar Türkçe üretilmiştir. Kelime örtüşme bazlı metrik bu durumda
-> dil farkından dolayı düşük sonuç vermektedir.
+## Proje yapısı
 
-## 🔍 Temel Bulgular
+```text
+src/app.py                 Streamlit ürünü
+src/rag.py                 Komut satırı ürünü
+src/rag_engine.py          Retrieval ve cevap orkestrasyonu
+src/foundry_runtime.py     Foundry Local model yaşam döngüsü
+src/document_loader.py     PDF/TXT/MD okuma
+src/sqlite_store.py        Kalıcı yerel bilgi tabanı
+src/chunker.py             Chunking stratejileri
+src/hybrid_search.py       BM25 + vektör sonuç birleştirme
+src/reranker.py            Çevrimdışı deterministik yeniden sıralama
+eval/evaluate.py           Retrieval değerlendirmesi
+tests/                     Birim ve davranış testleri
+```
 
-- **Sentence-based chunking**, fixed-size'a göre daha kaliteli cevaplar üretir
-- Fixed-size chunking cümle ortasında keserek LLM halüsinasyon üretmesine yol açar
-- **Hybrid Search**, sadece vektör aramasına göre spesifik teknik terimleri daha iyi bulur
-- **Re-ranking** ile retrieval kalitesi artmaktadır
-- **Query Expansion** ile tek sorgu yerine çoklu sorgu daha kapsamlı sonuç verir
-- Türkçe sorular otomatik İngilizce'ye çevrilerek İngilizce belgelerde arama yapılabilir
+## Sınırlar
 
-## 🎥 Demo Video
+- Görüntü tabanlı, metin katmanı olmayan PDF'ler için OCR yoktur.
+- Cosine similarity küçük/orta demo koleksiyonları için Python tarafında hesaplanır; çok büyük koleksiyonlar ayrı bir vektör indeksi gerektirir.
+- İlk model indirmesi internet bağlantısı ister ve Phi-4 Mini birkaç GB disk kullanır.
+- Foundry Local tek kullanıcı/cihaz kullanımına yöneliktir; çok kullanıcılı sunucu servisi değildir.
 
-[Yakında eklenecek]
+## Resmi kaynaklar
+
+- [Microsoft Learn: Foundry Local ile başlama](https://learn.microsoft.com/en-us/azure/foundry-local/get-started)
+- [Microsoft Foundry Local kaynak kodu ve SDK örnekleri](https://github.com/microsoft/Foundry-Local)

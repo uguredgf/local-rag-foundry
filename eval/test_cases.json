@@ -1,0 +1,22 @@
+[
+  {
+    "question": "P1 seviyesindeki destek talebinin ilk yanıt hedefi nedir?",
+    "expected_terms": ["P1", "1 saat"]
+  },
+  {
+    "question": "Müşteri verisini harici yapay zeka aracına yükleyebilir miyim?",
+    "expected_terms": ["onaysiz harici yapay zeka", "yuklenmez"]
+  },
+  {
+    "question": "İlk gün cihaz teslim alırken hangi güvenlik kontrolleri yapılmalı?",
+    "expected_terms": ["cihaz kilidi", "disk sifrelemesi"]
+  },
+  {
+    "question": "Planlı izin talebi ne zaman girilmelidir?",
+    "expected_terms": ["bes is gunu once", "izin sistemi"]
+  },
+  {
+    "question": "Destek ekibi parola sıfırlama için parolamı ister mi?",
+    "expected_terms": ["hicbir zaman parolani"]
+  }
+]

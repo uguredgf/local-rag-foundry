@@ -10,7 +10,7 @@ class HybridSearch:
         """Chunk'ları indexle"""
         self.chunks = chunks
         tokenized = [self._tokenize(c) for c in chunks]
-        self.bm25 = BM25Okapi(tokenized)
+        self.bm25 = BM25Okapi(tokenized) if tokenized else None
 
     def _tokenize(self, text):
         """Metni kelimelere böl"""
