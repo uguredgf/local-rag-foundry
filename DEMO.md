@@ -1,6 +1,6 @@
 # Yerel RAG Demo Akışı
 
-Bu akış Summer School Foundry Local planındaki final sunum gereksinimi için 5–7 dakikalık, tekrarlanabilir bir gösterim sunar.
+Bu akış projeyi 5–7 dakika içinde tanıtmak için tekrarlanabilir bir canlı demo sunar.
 
 ## Sunumdan önce
 
